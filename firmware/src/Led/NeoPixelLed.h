@@ -7,6 +7,8 @@
 #pragma once
 
 #include <Adafruit_NeoPixel.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/task.h>
 
 #include "Led/Led.h"
 
@@ -14,8 +16,11 @@
  * @brief Drives the notification NeoPixel from whichever LedPattern was
  * last shown.
  *
- * update() must be called frequently enough that each rhythm's shortest
- * interval is many calls, not one.
+ * Frames are drawn by a dedicated FreeRTOS task started in begin(), not
+ * by update(): the main loop regularly blocks for seconds at a time (a
+ * TLS round trip to Telegram, a full e-paper refresh), and a rhythm
+ * driven from the loop froze on whatever brightness it had when the loop
+ * stalled. update() is therefore a no-op on the device.
  */
 class NeoPixelLed final : public Led {
 public:
@@ -26,15 +31,25 @@ public:
     void show(LedPattern pattern) override;
 
 private:
+    static void renderTask(void* self);
+
     void render();
-    void setColorAtBrightness(
-        uint8_t maxRed,
-        uint8_t maxGreen,
-        uint8_t maxBlue,
-        uint8_t brightness
-    );
 
     Adafruit_NeoPixel pixel_;
+
+    /*
+     * Written by show() on the main loop, read by the render task; both
+     * accesses go through lock_.
+     */
+    portMUX_TYPE lock_ = portMUX_INITIALIZER_UNLOCKED;
     LedPattern pattern_ = LedPattern::Off;
     unsigned long patternStartedAt_ = 0;
+
+    /*
+     * The pattern that was showing when pattern_ last switched to Off,
+     * and when it had started; rendered under a fading envelope for
+     * Config::LedFadeOutMs. Off when there is nothing to fade.
+     */
+    LedPattern fadingPattern_ = LedPattern::Off;
+    unsigned long fadingPatternStartedAt_ = 0;
 };

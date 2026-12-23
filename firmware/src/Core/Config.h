@@ -28,15 +28,24 @@ namespace Config
 
     /**
      * Rhythm timings for the notification LED. LedPulsePeriodMs is the
-     * Notification pulse period; the rest are provisional pending
-     * hardware tuning.
+     * Notification pulse period, tuned on the assembled heart to a slow
+     * resting-breath pace (~13 breaths a minute); the rest are provisional
+     * pending hardware tuning.
      */
-    constexpr unsigned long LedPulsePeriodMs = 1600;
+    constexpr unsigned long LedPulsePeriodMs = 4500;
     constexpr unsigned long LedSetupBreathePeriodMs = 3200;
     constexpr unsigned long LedConnectingBlinkPeriodMs = 400;
     constexpr unsigned long LedRevealThumpPeriodMs = 900;
     constexpr unsigned long LedConnectionErrorBlinkPeriodMs = 3000;
     constexpr unsigned long LedConnectionErrorBlinkOnMs = 150;
+
+    /**
+     * How long the LED takes to fade away whenever it switches off, e.g.
+     * at the end of the Reveal. Sized to cover the ~1.7 s the e-paper
+     * takes to draw the message, so the light dies away as the text
+     * appears rather than leaving a dark gap before it.
+     */
+    constexpr unsigned long LedFadeOutMs = 1800;
 
     /**
      * Consecutive failed connection attempts before the heart gives up and

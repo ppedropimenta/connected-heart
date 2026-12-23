@@ -45,7 +45,8 @@ void Application::update() {
     /*
      * Application only calls led_.show() on state entry (a new pattern);
      * a rhythm like a breathe or a blink needs continuous frames in
-     * between to animate.
+     * between to animate. Led implementations that animate on their own
+     * (NeoPixelLed draws from a background task) treat this as a no-op.
      */
     led_.update();
 }
