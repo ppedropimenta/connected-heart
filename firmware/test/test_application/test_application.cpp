@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "Communication/MessageTextResolver.h"
 #include "App/Application.h"
 #include "Core/Config.h"
 #include "Message/Feeling.h"
@@ -314,30 +315,37 @@ void test_message_over_limit_is_rejected() {
     assertScreen(FakeDisplayRenderer::Screen::WaitingForMessage, fixture.renderer.lastScreen);
 }
 
-void test_message_of_multibyte_characters_exactly_one_over_limit_is_rejected() {
+void test_message_of_accented_letters_exactly_at_limit_is_accepted() {
     Fixture fixture;
 
-    connect(fixture);
-    assertScreen(FakeDisplayRenderer::Screen::WaitingForMessage, fixture.renderer.lastScreen);
-
-    /*
-     * Config::MaximumMessageLength + 1 displayed characters, each a 2-byte
-     * transliterated accented letter (see TextMetrics). Raw byte length is
-     * (MaximumMessageLength + 1) * 2 = 172, one byte short of overflowing
-     * HeartMessage::TextCapacity - 1 (170) by exactly the boundary that
-     * used to let this slip past the length check: truncated to 170 bytes,
-     * it decodes to exactly 85 characters, which is not over the limit.
-     * The true, pre-truncation length is 86, which is.
-     */
-    std::string overLongMultibyte;
-    for (size_t i = 0; i <= Config::MaximumMessageLength; ++i) {
-        overLongMultibyte += "\xC3\xA3";
+    std::string atLimit;
+    for (size_t i = 0; i < Config::MaximumMessageLength; ++i) {
+        atLimit += "\xC3\xA3";
     }
 
-    fixture.messageSource.enqueue(HeartMessage(overLongMultibyte.c_str()));
+    fixture.messageSource.enqueue(MessageTextResolver::resolve(atLimit.c_str()));
+    fixture.app.update();
+    reveal(fixture);
+
+    TEST_ASSERT_TRUE(fixture.messageSource.lastAccepted);
+    TEST_ASSERT_EQUAL_STRING(
+        std::string(Config::MaximumMessageLength, '\xE3').c_str(),
+        fixture.renderer.lastMessageText.c_str());
+}
+
+void test_message_of_accented_letters_one_over_limit_is_rejected() {
+    Fixture fixture;
+
+    std::string overLong;
+    for (size_t i = 0; i <= Config::MaximumMessageLength; ++i) {
+        overLong += "\xC3\xA3";
+    }
+
+    fixture.messageSource.enqueue(MessageTextResolver::resolve(overLong.c_str()));
     fixture.app.update();
 
-    assertScreen(FakeDisplayRenderer::Screen::WaitingForMessage, fixture.renderer.lastScreen);
+    TEST_ASSERT_EQUAL(1, fixture.messageSource.outcomeReportCount);
+    TEST_ASSERT_FALSE(fixture.messageSource.lastAccepted);
 }
 
 void test_accepted_message_reports_outcome_without_displacement() {
@@ -667,7 +675,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_storage_is_not_written_again_while_the_current_message_is_unchanged);
     RUN_TEST(test_restored_message_is_displayed_instead_of_the_waiting_screen);
     RUN_TEST(test_message_over_limit_is_rejected);
-    RUN_TEST(test_message_of_multibyte_characters_exactly_one_over_limit_is_rejected);
+    RUN_TEST(test_message_of_accented_letters_exactly_at_limit_is_accepted);
+    RUN_TEST(test_message_of_accented_letters_one_over_limit_is_rejected);
     RUN_TEST(test_accepted_message_reports_outcome_without_displacement);
     RUN_TEST(test_accepted_message_reports_outcome_with_displacement);
     RUN_TEST(test_rejected_message_reports_outcome_as_not_accepted);

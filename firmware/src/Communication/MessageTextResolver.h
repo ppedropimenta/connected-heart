@@ -16,9 +16,9 @@ public:
     /**
      * @brief Resolves text to a Predefined Message if it matches a
      * Feeling command SerialLineParser recognizes, or a Custom Message
-     * carrying the text verbatim otherwise.
+     * carrying the text converted to display text otherwise.
      *
-     * @param text Null-terminated text. Must not be null.
+     * @param text Null-terminated UTF-8 text. Must not be null.
      */
     static HeartMessage resolve(const char* text);
 };

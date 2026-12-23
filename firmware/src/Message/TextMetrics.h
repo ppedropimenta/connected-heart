@@ -3,22 +3,19 @@
 #include <cstddef>
 
 /**
- * @brief Counts text length the way it will appear on the display.
+ * @brief Measures display text (see DisplayText) in the cells it takes on
+ * the screen. The font is monospaced, so layout needs nothing else.
  */
 namespace TextMetrics {
     /**
-     * @brief Counts the displayed length of a UTF-8 string.
+     * @brief The number of cells one glyph occupies.
+     */
+    [[nodiscard]] size_t cellWidth(char glyph);
+
+    /**
+     * @brief The number of cells text occupies.
      *
-     * Mirrors the decoding rule EpaperDisplay uses to transliterate
-     * accented Portuguese characters: a 0xC3 lead byte followed by a
-     * continuation byte becomes one displayed character, and any other
-     * byte at or above 0x80 is unsupported by the display font and
-     * contributes nothing. The two must be kept in sync by hand, since
-     * this layer cannot depend on Arduino to share the implementation.
-     *
-     * @param text Null-terminated UTF-8 string.
-     *
-     * @return The number of characters text will occupy on the display.
+     * @param text Null-terminated display text.
      */
     [[nodiscard]] size_t displayedLength(const char* text);
 }

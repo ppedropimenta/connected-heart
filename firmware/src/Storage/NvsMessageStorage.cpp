@@ -9,6 +9,10 @@ namespace {
     constexpr const char* KindKey = "msg_kind";
     constexpr const char* FeelingKey = "msg_feeling";
     constexpr const char* TextKey = "msg_text";
+    constexpr const char* FormatKey = "msg_format";
+
+    // Bump when the stored message changes meaning. 2: text is display text.
+    constexpr uint8_t FormatVersion = 2;
 }
 
 const HeartMessage* NvsMessageStorage::loadCurrentMessage() {
@@ -18,7 +22,8 @@ const HeartMessage* NvsMessageStorage::loadCurrentMessage() {
         return nullptr;
     }
 
-    if (!preferences.isKey(KindKey)) {
+    // A message from other firmware (no version: raw UTF-8) would show garbled.
+    if (!preferences.isKey(KindKey) || preferences.getUChar(FormatKey, 0) != FormatVersion) {
         preferences.end();
         return nullptr;
     }
@@ -61,6 +66,9 @@ void NvsMessageStorage::saveCurrentMessage(const HeartMessage& message) {
         preferences.putString(TextKey, message.text());
         preferences.remove(FeelingKey);
     }
+
+    // Last, so a save cut short over an unversioned message stays discarded.
+    preferences.putUChar(FormatKey, FormatVersion);
 
     preferences.end();
 }

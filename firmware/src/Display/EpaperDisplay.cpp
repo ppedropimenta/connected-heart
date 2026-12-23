@@ -5,6 +5,8 @@
 
 #include <Core/Log.h>
 #include <Core/Pins.h>
+#include <Message/DisplayText.h>
+#include <Message/TextMetrics.h>
 
 namespace {
     constexpr int16_t HEART_WIDTH = 32;
@@ -40,6 +42,55 @@ namespace {
         0x00, 0x00, 0x00, 0x00,
         0x00, 0x00, 0x00, 0x00
     };
+
+    // Horizontal advance of both FreeMono 9pt fonts.
+    constexpr int16_t CELL_WIDTH = 11;
+
+    // From a wrapped line's vertical centre down to its baseline.
+    constexpr int16_t BASELINE_OFFSET = 5;
+
+    // Rows relative to the baseline where a mark's top edge goes. Capitals
+    // are two rows taller than lower-case letters in this font.
+    constexpr int16_t LOWERCASE_MARK_Y = -11;
+    constexpr int16_t UPPERCASE_MARK_Y = -13;
+    constexpr int16_t CEDILLA_Y = 1;
+
+    // Rows cleared from LOWERCASE_MARK_Y down to remove the dot of an i.
+    constexpr int16_t I_DOT_CLEAR_HEIGHT = 4;
+
+    struct MarkBitmap {
+        const uint8_t* rows;
+        int16_t width;
+        int16_t height;
+    };
+
+    const uint8_t GRAVE_ROWS[] PROGMEM = {0xC0, 0x60, 0x30};
+    const uint8_t ACUTE_ROWS[] PROGMEM = {0x18, 0x30, 0x60};
+    const uint8_t CIRCUMFLEX_ROWS[] PROGMEM = {0x20, 0x50, 0x88};
+    const uint8_t TILDE_ROWS[] PROGMEM = {0x62, 0x92, 0x8C};
+    const uint8_t DIAERESIS_ROWS[] PROGMEM = {0xD8, 0xD8};
+    const uint8_t CEDILLA_ROWS[] PROGMEM = {0x20, 0x10, 0xE0};
+
+    const MarkBitmap GRAVE = {GRAVE_ROWS, 5, 3};
+    const MarkBitmap ACUTE = {ACUTE_ROWS, 5, 3};
+    const MarkBitmap CIRCUMFLEX = {CIRCUMFLEX_ROWS, 5, 3};
+    const MarkBitmap TILDE = {TILDE_ROWS, 7, 3};
+    const MarkBitmap DIAERESIS = {DIAERESIS_ROWS, 5, 2};
+    const MarkBitmap CEDILLA = {CEDILLA_ROWS, 4, 3};
+
+    const MarkBitmap* bitmapFor(const DisplayText::Mark mark) {
+        switch (mark) {
+            case DisplayText::Mark::Grave: return &GRAVE;
+            case DisplayText::Mark::Acute: return &ACUTE;
+            case DisplayText::Mark::Circumflex: return &CIRCUMFLEX;
+            case DisplayText::Mark::Tilde: return &TILDE;
+            case DisplayText::Mark::Diaeresis: return &DIAERESIS;
+            case DisplayText::Mark::Cedilla: return &CEDILLA;
+            case DisplayText::Mark::None: break;
+        }
+
+        return nullptr;
+    }
 }
 
 EpaperDisplay::EpaperDisplay()
@@ -80,11 +131,13 @@ void EpaperDisplay::update() {
 }
 
 void EpaperDisplay::setRegularFont() {
-    display_.setFont(&FreeMono9pt7b);
+    font_ = &FreeMono9pt7b;
+    display_.setFont(font_);
 }
 
 void EpaperDisplay::setBoldFont() {
-    display_.setFont(&FreeMonoBold9pt7b);
+    font_ = &FreeMonoBold9pt7b;
+    display_.setFont(font_);
 }
 
 void EpaperDisplay::drawCenteredText(
@@ -92,9 +145,7 @@ void EpaperDisplay::drawCenteredText(
     const int16_t centerX,
     const int16_t centerY
 ) {
-    const String normalized = normalizeText(text);
-
-    if (normalized.length() == 0) {
+    if (text.length() == 0) {
         return;
     }
 
@@ -105,7 +156,7 @@ void EpaperDisplay::drawCenteredText(
     uint16_t boundsHeight = 0;
 
     display_.getTextBounds(
-        normalized,
+        text,
         0,
         0,
         &boundsX,
@@ -125,7 +176,61 @@ void EpaperDisplay::drawCenteredText(
         - boundsY;
 
     display_.setCursor(cursorX, cursorY);
-    display_.print(normalized);
+    display_.print(text);
+}
+
+void EpaperDisplay::drawGlyphLine(
+    const String& line,
+    const int16_t centerX,
+    const int16_t baselineY
+) {
+    int16_t x =
+        centerX
+        - static_cast<int16_t>(measureTextWidth(line) / 2);
+
+    for (size_t i = 0; i < line.length(); ++i) {
+        drawGlyph(static_cast<uint8_t>(line[i]), x, baselineY);
+        x += static_cast<int16_t>(TextMetrics::cellWidth(line[i]) * CELL_WIDTH);
+    }
+}
+
+void EpaperDisplay::drawGlyph(
+    const uint8_t glyph,
+    const int16_t x,
+    const int16_t baselineY
+) {
+    char base;
+    const MarkBitmap* mark = bitmapFor(
+        DisplayText::decompose(static_cast<char>(glyph), base)
+    );
+
+    display_.setCursor(x, baselineY);
+    display_.write(static_cast<uint8_t>(base));
+
+    if (mark == nullptr) {
+        return;
+    }
+
+    // An accent takes the place of the dot on a lower-case i.
+    if (base == 'i') {
+        display_.fillRect(x, baselineY + LOWERCASE_MARK_Y, CELL_WIDTH, I_DOT_CLEAR_HEIGHT, GxEPD_WHITE);
+    }
+
+    const GFXglyph& shape = font_->glyph[base - font_->first];
+
+    const int16_t markY =
+        mark == &CEDILLA
+            ? CEDILLA_Y
+            : (base >= 'a' ? LOWERCASE_MARK_Y : UPPERCASE_MARK_Y);
+
+    display_.drawBitmap(
+        x + shape.xOffset + (shape.width - mark->width) / 2,
+        baselineY + markY,
+        mark->rows,
+        mark->width,
+        mark->height,
+        GxEPD_BLACK
+    );
 }
 
 void EpaperDisplay::drawCenteredWrappedText(
@@ -145,9 +250,7 @@ void EpaperDisplay::drawCenteredWrappedText(
             ? MAX_WRAPPED_LINES
             : maxLines;
 
-    const String normalized = normalizeText(text);
-
-    if (normalized.length() == 0) {
+    if (text.length() == 0) {
         return;
     }
 
@@ -158,25 +261,25 @@ void EpaperDisplay::drawCenteredWrappedText(
 
     int start = 0;
 
-    while (start < normalized.length()) {
+    while (start < text.length()) {
         while (
-            start < normalized.length() &&
-            normalized[start] == ' '
+            start < text.length() &&
+            text[start] == ' '
         ) {
             ++start;
         }
 
-        if (start >= normalized.length()) {
+        if (start >= text.length()) {
             break;
         }
 
-        int end = normalized.indexOf(' ', start);
+        int end = text.indexOf(' ', start);
 
         if (end < 0) {
-            end = normalized.length();
+            end = text.length();
         }
 
-        String word = normalized.substring(start, end);
+        String word = text.substring(start, end);
 
         /*
          * Protect against a single word that is wider than the entire
@@ -212,7 +315,7 @@ void EpaperDisplay::drawCenteredWrappedText(
         start = end + 1;
     }
 
-    bool truncated = start < normalized.length();
+    bool truncated = start < text.length();
 
     if (currentLine.length() > 0 && lineCount < effectiveMaxLines) {
         lines[lineCount++] = currentLine;
@@ -243,11 +346,12 @@ void EpaperDisplay::drawCenteredWrappedText(
         centerY - (totalHeight / 2);
 
     for (uint8_t i = 0; i < lineCount; ++i) {
-        drawCenteredText(
+        drawGlyphLine(
             lines[i],
             centerX,
             firstLineCenterY +
-                static_cast<int16_t>(i * lineHeight)
+                static_cast<int16_t>(i * lineHeight) +
+                BASELINE_OFFSET
         );
     }
 }
@@ -359,23 +463,9 @@ void EpaperDisplay::prepareDrawing() {
 uint16_t EpaperDisplay::measureTextWidth(
     const String& text
 ) {
-    int16_t boundsX = 0;
-    int16_t boundsY = 0;
-
-    uint16_t boundsWidth = 0;
-    uint16_t boundsHeight = 0;
-
-    display_.getTextBounds(
-        text,
-        0,
-        0,
-        &boundsX,
-        &boundsY,
-        &boundsWidth,
-        &boundsHeight
+    return static_cast<uint16_t>(
+        TextMetrics::displayedLength(text.c_str()) * CELL_WIDTH
     );
-
-    return boundsWidth;
 }
 
 String EpaperDisplay::truncateToWidth(
@@ -389,135 +479,4 @@ String EpaperDisplay::truncateToWidth(
     }
 
     return result + "...";
-}
-
-String EpaperDisplay::normalizeText(const String& text) const {
-    String result;
-    result.reserve(text.length());
-
-    for (size_t i = 0; i < text.length(); ++i) {
-        const uint8_t current =
-            static_cast<uint8_t>(text[i]);
-
-        /*
-         * Portuguese UTF-8 characters beginning with 0xC3.
-         *
-         * FreeMono GFX fonts used here contain the printable ASCII range,
-         * so the MVP transliterates accented Portuguese characters.
-         *
-         * A proper Unicode-capable font can replace this later.
-         */
-        if (current == 0xC3 && i + 1 < text.length()) {
-            const uint8_t next =
-                static_cast<uint8_t>(text[++i]);
-
-            switch (next) {
-                // a: á à â ã ä
-                case 0xA1:
-                case 0xA0:
-                case 0xA2:
-                case 0xA3:
-                case 0xA4:
-                    result += 'a';
-                    break;
-
-                // A
-                case 0x81:
-                case 0x80:
-                case 0x82:
-                case 0x83:
-                case 0x84:
-                    result += 'A';
-                    break;
-
-                // e: é è ê ë
-                case 0xA9:
-                case 0xA8:
-                case 0xAA:
-                case 0xAB:
-                    result += 'e';
-                    break;
-
-                // E
-                case 0x89:
-                case 0x88:
-                case 0x8A:
-                case 0x8B:
-                    result += 'E';
-                    break;
-
-                // i
-                case 0xAD:
-                case 0xAC:
-                case 0xAE:
-                case 0xAF:
-                    result += 'i';
-                    break;
-
-                // I
-                case 0x8D:
-                case 0x8C:
-                case 0x8E:
-                case 0x8F:
-                    result += 'I';
-                    break;
-
-                // o
-                case 0xB3:
-                case 0xB2:
-                case 0xB4:
-                case 0xB5:
-                case 0xB6:
-                    result += 'o';
-                    break;
-
-                // O
-                case 0x93:
-                case 0x92:
-                case 0x94:
-                case 0x95:
-                case 0x96:
-                    result += 'O';
-                    break;
-
-                // u
-                case 0xBA:
-                case 0xB9:
-                case 0xBB:
-                case 0xBC:
-                    result += 'u';
-                    break;
-
-                // U
-                case 0x9A:
-                case 0x99:
-                case 0x9B:
-                case 0x9C:
-                    result += 'U';
-                    break;
-
-                // ç / Ç
-                case 0xA7:
-                    result += 'c';
-                    break;
-
-                case 0x87:
-                    result += 'C';
-                    break;
-
-                default:
-                    result += '?';
-                    break;
-            }
-
-            continue;
-        }
-
-        if (current < 0x80)
-        {
-            result += static_cast<char>(current);
-        }
-    }
-
-    return result;
 }

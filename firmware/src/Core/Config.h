@@ -63,8 +63,8 @@ namespace Config
     constexpr unsigned long WifiRetryIntervalMs = 30000;
 
     /**
-     * Counted in displayed characters after transliteration, not in bytes,
-     * so accented Portuguese is not penalised. See MessageManager.
+     * Counted in displayed characters, so an accented Portuguese letter
+     * counts as one. See MessageManager.
      */
     constexpr size_t MaximumMessageLength = 85;
 

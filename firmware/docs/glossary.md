@@ -29,6 +29,10 @@ the bot. Until then the heart accepts no messages.
 
 **Custom Message** — free text written by the sender.
 
+**Display text** — a Custom Message as the heart stores, measures and draws it: one byte per glyph,
+printable ASCII as itself and the Portuguese accented letters and ç as Latin-1. It is converted once,
+when the message arrives, and whatever the heart cannot show is dropped.
+
 **Predefined Message** — picked from a fixed list in the bot. It carries a Feeling, not text; the wording
 is stored on the device.
 

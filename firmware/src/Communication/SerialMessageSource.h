@@ -11,7 +11,7 @@
  *
  * A line recognized by SerialLineParser as a Feeling command becomes a
  * Predefined Message; any other non-empty line becomes a Custom Message
- * carrying that line's text verbatim. Lines longer than the buffer are cut
+ * carrying that line's text as display text. Lines longer than the buffer are cut
  * off at its boundary; MessageManager is responsible for rejecting text
  * over the product's message length limit.
  *
@@ -28,7 +28,11 @@ public:
     HeartMessage takeMessage() override;
 
 private:
-    static constexpr size_t LineBufferCapacity = HeartMessage::TextCapacity;
+    /**
+     * Counted in UTF-8 bytes as typed, well above the longest acceptable
+     * message, so an over-long line is rejected rather than cut to fit.
+     */
+    static constexpr size_t LineBufferCapacity = 512;
 
     char lineBuffer_[LineBufferCapacity] = {};
     size_t lineLength_ = 0;

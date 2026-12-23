@@ -17,15 +17,10 @@
  */
 struct HeartMessage {
     /**
-     * Byte capacity of the text buffer. Sized for the worst case of
-     * MaximumMessageLength *displayed* characters that are all
-     * transliterated accented letters, which occupy two UTF-8 bytes apiece
-     * (see TextMetrics) — not simply MaximumMessageLength + 1 bytes, which
-     * would let this constructor silently truncate a message that is
-     * within the displayed-character limit before MessageManager ever
-     * gets to measure it.
+     * Byte capacity of the text buffer. Display text is one byte per glyph,
+     * so this holds any message within MaximumMessageLength.
      */
-    static constexpr size_t TextCapacity = (Config::MaximumMessageLength * 2) + 1;
+    static constexpr size_t TextCapacity = Config::MaximumMessageLength + 1;
 
     /**
      * @brief Creates a Predefined Message carrying the given Feeling.
@@ -39,11 +34,12 @@ struct HeartMessage {
     /**
      * @brief Creates a Custom Message carrying its own text.
      *
-     * @param text Null-terminated text to display. Must not be null.
+     * @param text Null-terminated display text (see DisplayText). Must not
+     * be null.
      * Text beyond TextCapacity - 1 bytes is truncated. displayedTextLength()
      * is measured on text as given here, before that truncation, so a
      * caller checking it against a length limit sees the true length even
-     * when the raw text overflows the buffer.
+     * when the text overflows the buffer.
      */
     explicit HeartMessage(const char* text)
         : kind_(MessageKind::Custom)

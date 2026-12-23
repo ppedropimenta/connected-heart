@@ -73,7 +73,7 @@ public:
     void setBoldFont();
 
     /**
-     * @brief Draws text centered around the provided coordinates.
+     * @brief Draws ASCII text centered around the provided coordinates.
      */
     void drawCenteredText(
         const String& text,
@@ -82,7 +82,8 @@ public:
     );
 
     /**
-     * @brief Draws word-wrapped text centered horizontally and vertically.
+     * @brief Draws word-wrapped display text (see DisplayText), centered
+     * horizontally and vertically.
      *
      * Text that cannot fit within maxLines is truncated and receives "...".
      */
@@ -136,13 +137,24 @@ private:
 
     bool initialized_ = false;
 
+    const GFXfont* font_ = nullptr;
+
     void prepareDrawing();
 
     [[nodiscard]]
     uint16_t measureTextWidth(const String& text);
 
-    [[nodiscard]]
-    String normalizeText(const String& text) const;
+    void drawGlyphLine(
+        const String& line,
+        int16_t centerX,
+        int16_t baselineY
+    );
+
+    void drawGlyph(
+        uint8_t glyph,
+        int16_t x,
+        int16_t baselineY
+    );
 
     [[nodiscard]]
     String truncateToWidth(

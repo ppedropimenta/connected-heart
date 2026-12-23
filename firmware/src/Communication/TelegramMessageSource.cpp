@@ -120,11 +120,15 @@ void TelegramMessageSource::reportOutcome(const bool accepted, const bool wasPen
     }
 
     /*
-     * The only way MessageManager can reject a message that reached this
-     * point is the length limit: an empty Custom Message can't reach
-     * here, since the empty-text branch above returns before pending_ is
-     * ever set, and a Predefined Message is always valid.
+     * MessageManager rejects a Custom Message for one of two reasons: none
+     * of its characters can be shown, so its display text is empty, or it
+     * is over the length limit. A Predefined Message is always valid.
      */
+    if (pending_.text()[0] == '\0') {
+        reply(pendingChatId_, AcknowledgementCatalog::rejectedNotText());
+        return;
+    }
+
     reply(pendingChatId_, AcknowledgementCatalog::rejectedTooLong());
 }
 
