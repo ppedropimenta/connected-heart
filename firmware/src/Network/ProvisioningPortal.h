@@ -1,14 +1,15 @@
 /**
 * @file ProvisioningPortal.h
  * @brief Captive portal that lets Setup be configured from a phone with no
- * app: an access point, a configuration page listing visible networks, a
- * password field, and the pairing code (ADR-0004) so the recipient can
- * relay it to her Sender while she is still setting up.
+ * app: an access point, pages to choose a visible network and type its
+ * password, and then the pairing code (ADR-0004) for the recipient to relay
+ * to her Sender. The pages themselves are in ProvisioningPage.
  */
 
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 #include <DNSServer.h>
 #include <WebServer.h>
@@ -114,18 +115,14 @@ private:
     unsigned long connectAttemptStartedAt_ = 0;
 
     void handleRoot();
+    void handleScan();
     void handleConnect();
     void handleStatus();
     void handleNotFound();
 
     void pollConnectAttempt();
 
-    [[nodiscard]]
-    String buildConfigurationPage(const char* errorMessage = nullptr) const;
-
-    [[nodiscard]]
-    String buildSuccessPage() const;
-
-    [[nodiscard]]
-    String scanNetworksHtml() const;
+    void sendNetworks();
+    void sendPage(const std::string& page);
+    void redirectToRoot();
 };

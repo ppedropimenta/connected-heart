@@ -2,7 +2,7 @@
 
 A Connected Heart may be given to someone far away, so every setup and recovery path has to work without physical access and without instructions.
 
-The heart is set up through a captive portal: it boots as an access point, the recipient joins it with their phone, chooses their network and enters the password. The same portal page shows a short pairing code. The sender sends that code to the bot, and the first correct code stores the sender's chat ID in NVS, together with the Wi-Fi credentials and the current message.
+The heart is set up through a captive portal: it boots as an access point, the recipient joins it with their phone, chooses their network and enters the password. Once the heart has joined it, the portal shows a short pairing code, which is also on the e-paper. The sender sends that code to the bot, and the first correct code stores the sender's chat ID in NVS, together with the Wi-Fi credentials and the current message.
 
 The pairing code means neither person has to look up their numeric Telegram ID. Letting the first person who writes to the bot claim it would be simpler, but anyone could then take the device.
 

@@ -5,29 +5,7 @@
 
 #include "Core/Config.h"
 #include "Core/Log.h"
-
-namespace {
-    constexpr const char* ScanningPage =
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-        "<meta http-equiv=\"refresh\" content=\"2\">"
-        "<title>Connected Heart</title></head>"
-        "<body style=\"font-family:sans-serif;max-width:420px;margin:32px auto;padding:0 16px;\">"
-        "<h1>Procurando redes...</h1>"
-        "<p>Um instante.</p>"
-        "</body></html>";
-
-    constexpr const char* ConnectingPage =
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-        "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-        "<meta http-equiv=\"refresh\" content=\"2;url=/status\">"
-        "<title>Coracao Conectado</title></head>"
-        "<body style=\"font-family:sans-serif;max-width:420px;margin:32px auto;padding:0 16px;\">"
-        "<h1>Conectando...</h1>"
-        "<p>Aguarde um instante.</p>"
-        "</body></html>";
-
-}
+#include "ProvisioningPage.h"
 
 constexpr std::uint16_t ProvisioningPortal::DnsPort;
 constexpr std::uint16_t ProvisioningPortal::HttpPort;
@@ -57,6 +35,7 @@ void ProvisioningPortal::begin() {
     dnsServer_.start(DnsPort, "*", WiFi.softAPIP());
 
     server_.on("/", HTTP_GET, [this]() { handleRoot(); });
+    server_.on("/scan", HTTP_GET, [this]() { handleScan(); });
     server_.on("/connect", HTTP_POST, [this]() { handleConnect(); });
     server_.on("/status", HTTP_GET, [this]() { handleStatus(); });
     server_.onNotFound([this]() { handleNotFound(); });
@@ -145,47 +124,56 @@ void ProvisioningPortal::pollConnectAttempt() {
 
 void ProvisioningPortal::handleRoot() {
     /*
-     * The scan itself is async (scanNetworks(true)); handleRoot() and
-     * handleStatus() both just poll scanComplete() so neither the web
-     * server nor the rest of the loop ever blocks on it.
+     * A phone that dropped off the access point and came back opens the
+     * root again. Once an attempt is under way or has succeeded, the
+     * recipient belongs on its page, not back at the list of networks.
      */
-    const int16_t scanResult = WiFi.scanComplete();
-
-    if (scanResult == WIFI_SCAN_FAILED) {
-        WiFi.scanNetworks(true);
-        server_.send(200, "text/html", ScanningPage);
+    if (connectAttempt_ == ConnectAttempt::InProgress || connectAttempt_ == ConnectAttempt::Succeeded) {
+        handleStatus();
         return;
     }
 
-    if (scanResult == WIFI_SCAN_RUNNING) {
-        server_.send(200, "text/html", ScanningPage);
+    const String ssid = server_.arg("ssid");
+
+    if (ssid.length() > 0) {
+        sendPage(ProvisioningPage::password(ssid.c_str(), false));
         return;
     }
 
-    server_.send(200, "text/html", buildConfigurationPage());
+    sendNetworks();
+}
+
+void ProvisioningPortal::handleScan() {
+    if (WiFi.scanComplete() != WIFI_SCAN_RUNNING) {
+        WiFi.scanDelete();
+    }
+
+    redirectToRoot();
 }
 
 void ProvisioningPortal::handleStatus() {
     switch (connectAttempt_) {
         case ConnectAttempt::InProgress:
-            server_.send(200, "text/html", ConnectingPage);
+            sendPage(ProvisioningPage::connecting());
             return;
 
         case ConnectAttempt::Succeeded:
-            server_.send(200, "text/html", buildSuccessPage());
+            /*
+             * The code only appears here because sending it has no effect
+             * before the heart is online. A heart that is already paired is
+             * in ADR-0004's automatic recovery and has no code to send.
+             */
+            sendPage(ProvisioningPage::connected(
+                pairingSource_.isPaired() ? "" : pairingSource_.pairingCode()
+            ));
             return;
 
         case ConnectAttempt::Failed:
-            connectAttempt_ = ConnectAttempt::None;
-            server_.send(
-                200,
-                "text/html",
-                buildConfigurationPage("Nao foi possivel conectar. Verifique a senha e tente novamente.")
-            );
+            sendPage(ProvisioningPage::password(pendingSsid_.c_str(), true));
             return;
 
         case ConnectAttempt::None:
-            handleRoot();
+            sendNetworks();
             return;
     }
 }
@@ -198,12 +186,7 @@ void ProvisioningPortal::handleNotFound() {
      * configuration page pop up on its own instead of the recipient having
      * to find it.
      */
-    server_.sendHeader(
-        "Location",
-        String("http://") + WiFi.softAPIP().toString(),
-        true
-    );
-    server_.send(302, "text/plain", "");
+    redirectToRoot();
 }
 
 void ProvisioningPortal::handleConnect() {
@@ -211,7 +194,7 @@ void ProvisioningPortal::handleConnect() {
     const String password = server_.arg("password");
 
     if (ssid.length() == 0) {
-        server_.send(200, "text/html", buildConfigurationPage("Escolha uma rede."));
+        redirectToRoot();
         return;
     }
 
@@ -224,109 +207,49 @@ void ProvisioningPortal::handleConnect() {
 
     WiFi.begin(ssid.c_str(), password.c_str());
 
-    server_.send(200, "text/html", ConnectingPage);
+    sendPage(ProvisioningPage::connecting());
 }
 
-String ProvisioningPortal::buildConfigurationPage(const char* errorMessage) const {
-    String html;
-    html.reserve(2048);
-
-    html += "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-            "<title>Connected Heart</title>"
-            "<style>"
-            "body{font-family:sans-serif;max-width:420px;margin:32px auto;padding:0 16px;}"
-            "select,input,button{width:100%;padding:10px;margin:8px 0;font-size:16px;box-sizing:border-box;}"
-            "button{background:#d1477a;color:#fff;border:none;border-radius:6px;}"
-            ".error{color:#b00020;}"
-            "</style></head><body>";
-    html += "<h1>Configurar o Connected Heart</h1>";
-
+void ProvisioningPortal::sendNetworks() {
     /*
-     * Only shown while unpaired: a heart reopening this page during
-     * ADR-0004's automatic recovery is already paired, and showing a
-     * pairing code there would wrongly suggest re-pairing is needed.
+     * The scan itself is async (scanNetworks(true)); this only polls
+     * scanComplete(), so neither the web server nor the rest of the loop
+     * ever blocks on it.
      */
-    if (!pairingSource_.isPaired()) {
-        html += "<p>Código de pareamento: <strong>";
-        html += pairingSource_.pairingCode();
-        html += "</strong></p>";
-        html += "<p>Peça para a pessoa que vai te mandar mensagens enviar esse "
-                "código para o bot no Telegram.</p>";
-    }
-
-    if (errorMessage != nullptr) {
-        html += "<p class=\"error\">";
-        html += errorMessage;
-        html += "</p>";
-    }
-
-    html += "<form method=\"POST\" action=\"/connect\">";
-    html += "<label for=\"ssid\">Rede</label>";
-    html += "<select name=\"ssid\" id=\"ssid\">";
-    html += scanNetworksHtml();
-    html += "</select>";
-    html += "<label for=\"password\">Senha</label>";
-    html += "<input type=\"password\" name=\"password\" id=\"password\">";
-    html += "<button type=\"submit\">Conectar</button>";
-    html += "</form></body></html>";
-
-    return html;
-}
-
-String ProvisioningPortal::buildSuccessPage() const {
-    String html;
-    html.reserve(768);
-
-    html += "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-            "<title>Connected Heart</title></head>"
-            "<body style=\"font-family:sans-serif;max-width:420px;margin:32px auto;padding:0 16px;\">";
-    html += "<h1>Conectado!</h1>";
-
-    if (pairingSource_.isPaired()) {
-        /*
-         * Recovery per ADR-0004: WiFi just came back, pairing already
-         * happened long ago, so there is nothing left to wait on here.
-         */
-        html += "<p>O aparelho esta se conectando à sua rede. Pode fechar esta pagina.</p>";
-    } else {
-        html += "<p>Agora peça para a pessoa que vai te mandar mensagens enviar este "
-                "código para o bot dela no Telegram:</p>";
-        html += "<p style=\"font-size:28px;font-weight:bold;text-align:center;\">";
-        html += pairingSource_.pairingCode();
-        html += "</p>";
-        html += "<p>Pode fechar esta pagina depois disso.</p>";
-    }
-
-    html += "</body></html>";
-
-    return html;
-}
-
-String ProvisioningPortal::scanNetworksHtml() const {
     const int16_t count = WiFi.scanComplete();
 
-    String options;
-
-    if (count <= 0) {
-        options += "<option value=\"\">Nenhuma rede encontrada</option>";
-        return options;
-    }
-
-    for (int16_t i = 0; i < count; ++i) {
-        const String ssid = WiFi.SSID(i);
-
-        if (ssid.length() == 0) {
-            continue;
+    if (count < 0) {
+        if (count == WIFI_SCAN_FAILED) {
+            WiFi.scanNetworks(true);
         }
 
-        options += "<option value=\"";
-        options += ssid;
-        options += "\">";
-        options += ssid;
-        options += "</option>";
+        sendPage(ProvisioningPage::scanning());
+        return;
     }
 
-    return options;
+    std::vector<std::string> ssids;
+
+    for (int16_t i = 0; i < count; ++i) {
+        ssids.push_back(WiFi.SSID(i).c_str());
+    }
+
+    sendPage(ProvisioningPage::networks(ssids));
+}
+
+void ProvisioningPortal::sendPage(const std::string& page) {
+    /*
+     * Each address shows whatever step Setup is at, so a page kept by the
+     * browser would be out of date.
+     */
+    server_.sendHeader("Cache-Control", "no-store");
+    server_.send(200, "text/html", page.c_str());
+}
+
+void ProvisioningPortal::redirectToRoot() {
+    server_.sendHeader(
+        "Location",
+        String("http://") + WiFi.softAPIP().toString(),
+        true
+    );
+    server_.send(302, "text/plain", "");
 }
