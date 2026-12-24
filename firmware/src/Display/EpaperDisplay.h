@@ -73,7 +73,8 @@ public:
     void setBoldFont();
 
     /**
-     * @brief Draws ASCII text centered around the provided coordinates.
+     * @brief Draws one line of display text (see DisplayText) centered
+     * around the provided coordinates.
      */
     void drawCenteredText(
         const String& text,

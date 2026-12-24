@@ -1,6 +1,18 @@
 #include "EpaperDisplayRenderer.h"
 
 #include <Core/Log.h>
+#include <Message/DisplayText.h>
+
+namespace
+{
+    /**
+     * @brief Converts a screen's own UTF-8 wording into display text.
+     */
+    String displayText(const char* wording)
+    {
+        return String(DisplayText::fromUtf8(wording).c_str());
+    }
+}
 
 EpaperDisplayRenderer::EpaperDisplayRenderer(
     EpaperDisplay& display
@@ -79,7 +91,7 @@ void EpaperDisplayRenderer::showSetup(const char* apSsid, const char* pairingCod
          * silently reusing the first-setup copy as if nothing happened.
          */
         display_.drawCenteredText(
-            showCode ? "Configuracao" : "Conexao perdida",
+            displayText(showCode ? "Configuração" : "Conexão perdida"),
             display_.width() / 2,
             showCode ? 18 : 38
         );
@@ -87,7 +99,7 @@ void EpaperDisplayRenderer::showSetup(const char* apSsid, const char* pairingCod
         display_.setRegularFont();
 
         display_.drawCenteredText(
-            showCode ? "Conecte-se a rede:" : "Reconecte-se a rede:",
+            displayText(showCode ? "Conecte-se à rede:" : "Reconecte-se à rede:"),
             display_.width() / 2,
             showCode ? 40 : 68
         );
@@ -107,7 +119,7 @@ void EpaperDisplayRenderer::showSetup(const char* apSsid, const char* pairingCod
         display_.setRegularFont();
 
         display_.drawCenteredText(
-            "Codigo de pareamento:",
+            displayText("Código de pareamento:"),
             display_.width() / 2,
             84
         );

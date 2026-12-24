@@ -54,7 +54,7 @@ namespace {
         "One bitmap for each icon"
     );
 
-    // From a wrapped line's vertical centre down to its baseline.
+    // From a line's vertical centre down to its baseline.
     constexpr int16_t BASELINE_OFFSET = 5;
 
     // Rows relative to the baseline where a mark's top edge goes. Capitals
@@ -153,38 +153,7 @@ void EpaperDisplay::drawCenteredText(
     const int16_t centerX,
     const int16_t centerY
 ) {
-    if (text.length() == 0) {
-        return;
-    }
-
-    int16_t boundsX = 0;
-    int16_t boundsY = 0;
-
-    uint16_t boundsWidth = 0;
-    uint16_t boundsHeight = 0;
-
-    display_.getTextBounds(
-        text,
-        0,
-        0,
-        &boundsX,
-        &boundsY,
-        &boundsWidth,
-        &boundsHeight
-    );
-
-    const int16_t cursorX =
-        centerX
-        - static_cast<int16_t>(boundsWidth / 2)
-        - boundsX;
-
-    const int16_t cursorY =
-        centerY
-        - static_cast<int16_t>(boundsHeight / 2)
-        - boundsY;
-
-    display_.setCursor(cursorX, cursorY);
-    display_.print(text);
+    drawGlyphLine(text, centerX, centerY + BASELINE_OFFSET);
 }
 
 void EpaperDisplay::drawGlyphLine(
