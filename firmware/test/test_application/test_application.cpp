@@ -348,6 +348,40 @@ void test_message_of_accented_letters_one_over_limit_is_rejected() {
     TEST_ASSERT_FALSE(fixture.messageSource.lastAccepted);
 }
 
+void test_message_with_emoji_exactly_at_limit_is_accepted() {
+    Fixture fixture;
+
+    // One letter, then icons of two each: exactly the limit.
+    std::string atLimit = "a";
+    for (size_t i = 0; i < (Config::MaximumMessageLength - 1) / 2; ++i) {
+        atLimit += u8"\u2764\uFE0F";
+    }
+
+    fixture.messageSource.enqueue(MessageTextResolver::resolve(atLimit.c_str()));
+    fixture.app.update();
+    reveal(fixture);
+
+    TEST_ASSERT_TRUE(fixture.messageSource.lastAccepted);
+    TEST_ASSERT_EQUAL_STRING(
+        ("a" + std::string((Config::MaximumMessageLength - 1) / 2, '\x01')).c_str(),
+        fixture.renderer.lastMessageText.c_str());
+}
+
+void test_message_with_emoji_one_over_limit_is_rejected() {
+    Fixture fixture;
+
+    std::string overLong = "ab";
+    for (size_t i = 0; i < (Config::MaximumMessageLength - 1) / 2; ++i) {
+        overLong += u8"\u2764\uFE0F";
+    }
+
+    fixture.messageSource.enqueue(MessageTextResolver::resolve(overLong.c_str()));
+    fixture.app.update();
+
+    TEST_ASSERT_EQUAL(1, fixture.messageSource.outcomeReportCount);
+    TEST_ASSERT_FALSE(fixture.messageSource.lastAccepted);
+}
+
 void test_accepted_message_reports_outcome_without_displacement() {
     Fixture fixture;
 
@@ -677,6 +711,8 @@ int main(int argc, char** argv) {
     RUN_TEST(test_message_over_limit_is_rejected);
     RUN_TEST(test_message_of_accented_letters_exactly_at_limit_is_accepted);
     RUN_TEST(test_message_of_accented_letters_one_over_limit_is_rejected);
+    RUN_TEST(test_message_with_emoji_exactly_at_limit_is_accepted);
+    RUN_TEST(test_message_with_emoji_one_over_limit_is_rejected);
     RUN_TEST(test_accepted_message_reports_outcome_without_displacement);
     RUN_TEST(test_accepted_message_reports_outcome_with_displacement);
     RUN_TEST(test_rejected_message_reports_outcome_as_not_accepted);

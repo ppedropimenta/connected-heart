@@ -1,5 +1,7 @@
 #include <unity.h>
 
+#include <string>
+
 #include "Communication/MessageTextResolver.h"
 
 void setUp() {}
@@ -51,7 +53,7 @@ void test_line_breaks_and_tabs_become_spaces() {
 }
 
 void test_emoji_and_unsupported_characters_are_dropped() {
-    const HeartMessage message = MessageTextResolver::resolve(u8"a\U0001F600b ñ€û\x01\x7F c");
+    const HeartMessage message = MessageTextResolver::resolve(u8"a\U0001F923b ñ€û\x01\x7F c");
 
     TEST_ASSERT_EQUAL_STRING("ab  c", message.text());
     TEST_ASSERT_EQUAL(5, message.displayedTextLength());
@@ -72,6 +74,116 @@ void test_overlong_utf8_is_dropped() {
     TEST_ASSERT_EQUAL_STRING("xy", message.text());
 }
 
+// Each family member, sent bare and with each variation selector.
+template <size_t count>
+static void assertFamily(const char* const (&members)[count], const char* icon) {
+    for (size_t i = 0; i < count; ++i) {
+        for (const char* selector : {"", u8"\uFE0E", u8"\uFE0F"}) {
+            const std::string sent = std::string(members[i]) + selector;
+            const HeartMessage message = MessageTextResolver::resolve(sent.c_str());
+
+            TEST_ASSERT_EQUAL_STRING(icon, message.text());
+        }
+    }
+}
+
+void test_heart_family_becomes_its_icon() {
+    const char* const members[] = {u8"\u2764", u8"\u2665", u8"\U0001F493", u8"\U0001F495", u8"\U0001F496", u8"\U0001F497", u8"\U0001F498", u8"\U0001F49E", u8"\U0001F499", u8"\U0001F49A", u8"\U0001F49B", u8"\U0001F49C", u8"\U0001F5A4", u8"\U0001F90D", u8"\U0001F90E", u8"\U0001F9E1"};
+
+    assertFamily(members, "\x01");
+}
+
+void test_grinning_smile_family_becomes_its_icon() {
+    const char* const members[] = {u8"\U0001F600", u8"\U0001F603", u8"\U0001F604", u8"\U0001F601"};
+
+    assertFamily(members, "\x02");
+}
+
+void test_closed_smile_family_becomes_its_icon() {
+    const char* const members[] = {u8"\U0001F642", u8"\U0001F60A", u8"\u263A"};
+
+    assertFamily(members, "\x03");
+}
+
+void test_sun_family_becomes_its_icon() {
+    const char* const members[] = {u8"\u2600", u8"\U0001F31E"};
+
+    assertFamily(members, "\x04");
+}
+
+void test_moon_family_becomes_its_icon() {
+    const char* const members[] = {u8"\U0001F319", u8"\U0001F31B", u8"\U0001F31C"};
+
+    assertFamily(members, "\x05");
+}
+
+void test_folded_hands_family_becomes_its_icon() {
+    const char* const members[] = {u8"\U0001F64F"};
+
+    assertFamily(members, "\x06");
+}
+
+void test_kiss_family_becomes_its_icon() {
+    const char* const members[] = {u8"\U0001F618", u8"\U0001F617", u8"\U0001F619", u8"\U0001F61A"};
+
+    assertFamily(members, "\x07");
+}
+
+void test_heart_eyes_family_becomes_its_icon() {
+    const char* const members[] = {u8"\U0001F60D", u8"\U0001F970"};
+
+    assertFamily(members, "\x08");
+}
+
+void test_folded_hands_keep_their_icon_with_any_skin_tone() {
+    const HeartMessage message = MessageTextResolver::resolve(
+        u8"\U0001F64F\U0001F3FB\U0001F64F\U0001F3FC\U0001F64F\U0001F3FD\U0001F64F\U0001F3FE\U0001F64F\U0001F3FF");
+
+    TEST_ASSERT_EQUAL_STRING("\x06\x06\x06\x06\x06", message.text());
+}
+
+void test_icons_sit_inline_and_count_two_each() {
+    const HeartMessage message = MessageTextResolver::resolve(u8"bom dia \u2600\uFE0F te amo \u2764\uFE0F");
+
+    TEST_ASSERT_EQUAL_STRING("bom dia \x04 te amo \x01", message.text());
+    TEST_ASSERT_EQUAL(20, message.displayedTextLength());
+}
+
+void test_a_message_of_only_emoji_keeps_its_icons() {
+    const HeartMessage message = MessageTextResolver::resolve(u8"\U0001F618\u2764\uFE0F");
+
+    TEST_ASSERT_EQUAL_STRING("\x07\x01", message.text());
+    TEST_ASSERT_EQUAL(4, message.displayedTextLength());
+}
+
+void test_a_message_of_only_unsupported_emoji_is_empty() {
+    const HeartMessage message = MessageTextResolver::resolve(u8"\U0001F923\U0001F525\U0001F44D\U0001F3FD");
+
+    TEST_ASSERT_EQUAL_STRING("", message.text());
+}
+
+void test_joined_sequence_keeps_only_its_leading_supported_emoji() {
+    // Heart on fire, then a smile joined to two more emoji, then a letter.
+    const HeartMessage message = MessageTextResolver::resolve(
+        u8"\u2764\uFE0F\u200D\U0001F525 \U0001F642\u200D\u2194\uFE0F\u200D\U0001F618a");
+
+    TEST_ASSERT_EQUAL_STRING("\x01 \x03" "a", message.text());
+}
+
+void test_joined_sequence_with_an_unsupported_leading_emoji_is_dropped() {
+    // Couple with heart: person, heart, person.
+    const HeartMessage message = MessageTextResolver::resolve(
+        u8"a\U0001F469\u200D\u2764\uFE0F\u200D\U0001F468b");
+
+    TEST_ASSERT_EQUAL_STRING("ab", message.text());
+}
+
+void test_stray_joiner_does_not_eat_the_following_letter() {
+    const HeartMessage message = MessageTextResolver::resolve(u8"a\u200Dbç\u200D\u200D");
+
+    TEST_ASSERT_EQUAL_STRING("ab\xE7", message.text());
+}
+
 int main(int argc, char** argv) {
     UNITY_BEGIN();
 
@@ -87,6 +199,22 @@ int main(int argc, char** argv) {
     RUN_TEST(test_invalid_utf8_is_dropped_byte_by_byte);
 
     RUN_TEST(test_overlong_utf8_is_dropped);
+
+    RUN_TEST(test_heart_family_becomes_its_icon);
+    RUN_TEST(test_grinning_smile_family_becomes_its_icon);
+    RUN_TEST(test_closed_smile_family_becomes_its_icon);
+    RUN_TEST(test_sun_family_becomes_its_icon);
+    RUN_TEST(test_moon_family_becomes_its_icon);
+    RUN_TEST(test_folded_hands_family_becomes_its_icon);
+    RUN_TEST(test_kiss_family_becomes_its_icon);
+    RUN_TEST(test_heart_eyes_family_becomes_its_icon);
+    RUN_TEST(test_folded_hands_keep_their_icon_with_any_skin_tone);
+    RUN_TEST(test_icons_sit_inline_and_count_two_each);
+    RUN_TEST(test_a_message_of_only_emoji_keeps_its_icons);
+    RUN_TEST(test_a_message_of_only_unsupported_emoji_is_empty);
+    RUN_TEST(test_joined_sequence_keeps_only_its_leading_supported_emoji);
+    RUN_TEST(test_joined_sequence_with_an_unsupported_leading_emoji_is_dropped);
+    RUN_TEST(test_stray_joiner_does_not_eat_the_following_letter);
 
     return UNITY_END();
 }

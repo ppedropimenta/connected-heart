@@ -18,7 +18,8 @@
 struct HeartMessage {
     /**
      * Byte capacity of the text buffer. Display text is one byte per glyph,
-     * so this holds any message within MaximumMessageLength.
+     * and no glyph is less than one cell, so this holds any message within
+     * MaximumMessageLength.
      */
     static constexpr size_t TextCapacity = Config::MaximumMessageLength + 1;
 

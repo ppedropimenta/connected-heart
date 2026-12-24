@@ -43,6 +43,57 @@ namespace {
         return codePoint >= smallest ? length : 0;
     }
 
+    constexpr uint32_t ZeroWidthJoiner = 0x200D;
+
+    // Emoji sit above this; letters that may follow a stray joiner sit below.
+    constexpr uint32_t FirstJoinableSymbol = 0x2000;
+
+    /**
+     * @brief Finds the icon for an emoji's code point. Variation selectors
+     * and skin tones have none, so they are dropped like anything else.
+     */
+    bool findIcon(const uint32_t codePoint, DisplayText::Icon& icon) {
+        using DisplayText::Icon;
+
+        switch (codePoint) {
+            case 0x2764: case 0x2665: case 0x1F493: case 0x1F495:
+            case 0x1F496: case 0x1F497: case 0x1F498: case 0x1F49E:
+            case 0x1F499: case 0x1F49A: case 0x1F49B: case 0x1F49C:
+            case 0x1F5A4: case 0x1F90D: case 0x1F90E: case 0x1F9E1:
+                icon = Icon::Heart;
+                return true;
+            case 0x1F600: case 0x1F603: case 0x1F604: case 0x1F601:
+                icon = Icon::GrinningSmile;
+                return true;
+            case 0x1F642: case 0x1F60A: case 0x263A:
+                icon = Icon::ClosedSmile;
+                return true;
+            case 0x2600: case 0x1F31E:
+                icon = Icon::Sun;
+                return true;
+            case 0x1F319: case 0x1F31B: case 0x1F31C:
+                icon = Icon::Moon;
+                return true;
+            case 0x1F64F:
+                icon = Icon::FoldedHands;
+                return true;
+            case 0x1F618: case 0x1F617: case 0x1F619: case 0x1F61A:
+                icon = Icon::Kiss;
+                return true;
+            case 0x1F60D: case 0x1F970:
+                icon = Icon::HeartEyes;
+                return true;
+            default:
+                return false;
+        }
+    }
+}
+
+bool DisplayText::isIcon(const char glyph) {
+    const auto code = static_cast<unsigned char>(glyph);
+
+    return code >= static_cast<unsigned char>(Icon::Heart)
+        && code <= static_cast<unsigned char>(Icon::HeartEyes);
 }
 
 DisplayText::Mark DisplayText::decompose(const char glyph, char& base) {
@@ -91,6 +142,7 @@ DisplayText::Mark DisplayText::decompose(const char glyph, char& base) {
 std::string DisplayText::fromUtf8(const char* text) {
     const auto* bytes = reinterpret_cast<const unsigned char*>(text);
     std::string result;
+    bool joined = false;
 
     while (*bytes != '\0') {
         uint32_t codePoint = 0;
@@ -103,9 +155,19 @@ std::string DisplayText::fromUtf8(const char* text) {
 
         bytes += length;
 
-        char base;
+        if (joined && codePoint >= FirstJoinableSymbol && codePoint != ZeroWidthJoiner) {
+            joined = false;
+            continue;
+        }
 
-        if (codePoint == '\n' || codePoint == '\r' || codePoint == '\t') {
+        joined = codePoint == ZeroWidthJoiner;
+
+        char base;
+        Icon icon;
+
+        if (findIcon(codePoint, icon)) {
+            result += static_cast<char>(icon);
+        } else if (codePoint == '\n' || codePoint == '\r' || codePoint == '\t') {
             result += ' ';
         } else if ((codePoint >= 0x20 && codePoint <= 0x7E)
                    || (codePoint <= 0xFF && decompose(static_cast<char>(codePoint), base) != Mark::None)) {

@@ -7,10 +7,26 @@
  *
  * Display text is one byte per glyph: printable ASCII as itself, the
  * Portuguese accented letters and ç/Ç as their ISO-8859-1 (Latin-1) code
- * points. Codes 0x01-0x08 are reserved for emoji icons and are not produced
- * yet.
+ * points, and the emoji the heart has icons for as the codes of Icon.
  */
 namespace DisplayText {
+    /**
+     * @brief The glyph codes of the emoji icons, one for each family of
+     * emoji. The display's bitmaps are in this order.
+     */
+    enum class Icon : char {
+        Heart = 0x01,
+        GrinningSmile,
+        ClosedSmile,
+        Sun,
+        Moon,
+        FoldedHands,
+        Kiss,
+        HeartEyes
+    };
+
+    [[nodiscard]] bool isIcon(char glyph);
+
     enum class Mark {
         None,
         Grave,
@@ -38,7 +54,8 @@ namespace DisplayText {
      *
      * Line breaks and tabs become spaces, so the words around them stay
      * apart. Anything else the heart cannot show is dropped, and so is
-     * invalid UTF-8, byte by byte.
+     * invalid UTF-8, byte by byte. A zero-width joiner drops the emoji
+     * joined on by it.
      *
      * @param text Null-terminated UTF-8 string. Must not be null.
      */

@@ -85,6 +85,7 @@ public:
      * @brief Draws word-wrapped display text (see DisplayText), centered
      * horizontally and vertically.
      *
+     * A word wider than a line is split between glyphs.
      * Text that cannot fit within maxLines is truncated and receives "...".
      */
     void drawCenteredWrappedText(
@@ -154,11 +155,5 @@ private:
         uint8_t glyph,
         int16_t x,
         int16_t baselineY
-    );
-
-    [[nodiscard]]
-    String truncateToWidth(
-        const String& text,
-        int16_t maxWidth
     );
 };

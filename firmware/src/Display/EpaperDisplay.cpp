@@ -5,6 +5,7 @@
 
 #include <Core/Log.h>
 #include <Core/Pins.h>
+#include <Display/EmojiIcons.h>
 #include <Message/DisplayText.h>
 #include <Message/TextMetrics.h>
 
@@ -45,6 +46,13 @@ namespace {
 
     // Horizontal advance of both FreeMono 9pt fonts.
     constexpr int16_t CELL_WIDTH = 11;
+
+    static_assert(EmojiIcons::WIDTH == 2 * CELL_WIDTH, "An icon takes two cells");
+    static_assert(
+        sizeof(EmojiIcons::BITMAPS) / sizeof(EmojiIcons::BITMAPS[0])
+            == static_cast<size_t>(DisplayText::Icon::HeartEyes),
+        "One bitmap for each icon"
+    );
 
     // From a wrapped line's vertical centre down to its baseline.
     constexpr int16_t BASELINE_OFFSET = 5;
@@ -199,6 +207,19 @@ void EpaperDisplay::drawGlyph(
     const int16_t x,
     const int16_t baselineY
 ) {
+    if (DisplayText::isIcon(static_cast<char>(glyph))) {
+        // Centred on the line, like the letters beside it.
+        display_.drawBitmap(
+            x,
+            baselineY - BASELINE_OFFSET - EmojiIcons::HEIGHT / 2,
+            EmojiIcons::BITMAPS[glyph - static_cast<uint8_t>(DisplayText::Icon::Heart)],
+            EmojiIcons::WIDTH,
+            EmojiIcons::HEIGHT,
+            GxEPD_BLACK
+        );
+        return;
+    }
+
     char base;
     const MarkBitmap* mark = bitmapFor(
         DisplayText::decompose(static_cast<char>(glyph), base)
@@ -281,12 +302,34 @@ void EpaperDisplay::drawCenteredWrappedText(
 
         String word = text.substring(start, end);
 
+        int next = end + 1;
+
         /*
-         * Protect against a single word that is wider than the entire
-         * available area.
+         * A word wider than the whole line, such as a run of emoji, is
+         * split between glyphs. It starts in the room left on the current
+         * line, so an accepted message does not run out of lines.
          */
         if (measureTextWidth(word) > maxWidth) {
-            word = truncateToWidth(word, maxWidth);
+            const String prefix =
+                currentLine.length() == 0 ? String() : currentLine + " ";
+
+            String head = word;
+
+            while (head.length() > 0 && measureTextWidth(prefix + head) > maxWidth) {
+                head.remove(head.length() - 1);
+            }
+
+            // No room at all: the word starts on the next line instead.
+            if (head.length() == 0) {
+                head = word;
+
+                while (head.length() > 1 && measureTextWidth(head) > maxWidth) {
+                    head.remove(head.length() - 1);
+                }
+            }
+
+            word = head;
+            next = start + word.length();
         }
 
         String candidate;
@@ -312,7 +355,7 @@ void EpaperDisplay::drawCenteredWrappedText(
             }
         }
 
-        start = end + 1;
+        start = next;
     }
 
     bool truncated = start < text.length();
@@ -466,17 +509,4 @@ uint16_t EpaperDisplay::measureTextWidth(
     return static_cast<uint16_t>(
         TextMetrics::displayedLength(text.c_str()) * CELL_WIDTH
     );
-}
-
-String EpaperDisplay::truncateToWidth(
-    const String& text,
-    const int16_t maxWidth
-) {
-    String result = text;
-
-    while (result.length() > 0 && measureTextWidth(result + "...") > maxWidth) {
-        result.remove(result.length() - 1);
-    }
-
-    return result + "...";
 }

@@ -1,7 +1,9 @@
 #include "TextMetrics.h"
 
-size_t TextMetrics::cellWidth(char) {
-    return 1;
+#include "DisplayText.h"
+
+size_t TextMetrics::cellWidth(const char glyph) {
+    return DisplayText::isIcon(glyph) ? 2 : 1;
 }
 
 size_t TextMetrics::displayedLength(const char* text) {
